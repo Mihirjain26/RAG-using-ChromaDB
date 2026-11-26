@@ -1,0 +1,75 @@
+TRANSFORMER ARCHITECTURE NOTES
+==============================
+
+1. Overview and Motivation
+--------------------------
+Introduced in "Attention Is All You Need" (Vaswani et al., 2017), the Transformer is a deep learning architecture designed for sequence modeling and transduction tasks without relying on recurrence (RNNs) or convolutions (CNNs). By processing all tokens in a sequence simultaneously through self-attention, Transformers eliminate sequential bottlenecks, enable massive parallelization during training, and capture long-range dependencies across arbitrary token distances in constant path length.
+
+2. Input Pipeline: Tokenization and Embeddings
+----------------------------------------------
+Before entering the Transformer blocks, raw text (or other modalities split into patches/frames) undergoes two transformations:
+- Tokenization: Text is segmented into subword units using algorithms such as Byte-Pair Encoding (BPE), WordPiece, or SentencePiece, mapping text to integer token IDs from a fixed vocabulary.
+- Token Embeddings: Each token ID is mapped to a dense continuous vector of dimension d_model via a learned embedding lookup table.
+- Positional Encodings: Because self-attention is permutation-equivariant (it has no built-in notion of token order), positional information must be injected:
+  * Sinusoidal Positional Encoding: Fixed sine and cosine functions of different frequencies added to token embeddings.
+  * Learned Positional Embeddings: Trainable position vectors for each slot up to a maximum context length.
+  * Rotary Position Embeddings (RoPE) & ALiBi: Modern relative positional methods applied directly inside attention computations, improving extrapolation to longer sequences.
+
+3. Core Mechanism: Scaled Dot-Product Self-Attention
+----------------------------------------------------
+Self-attention allows every token in a sequence to attend to every other token and dynamically weigh their relevance when building its contextual representation.
+
+For an input sequence matrix X, the model projects X into three learned representations using weight matrices W_Q, W_K, and W_V:
+- Queries (Q = X W_Q): What information the current token is looking for.
+- Keys (K = X W_K): What information each token advertises to others.
+- Values (V = X W_V): The actual content passed forward when a token is attended to.
+
+Attention computation steps:
+1. Similarity Scores: Compute dot products between queries and keys: Q K^T.
+2. Scaling: Divide scores by sqrt(d_k) (where d_k is the key dimension) to prevent dot products from growing too large and pushing softmax into regions with vanishingly small gradients.
+3. Masking (Optional):
+   - Padding Mask: Masks out padding tokens so they do not contribute to attention.
+   - Causal (Look-Ahead) Mask: Sets future token scores to negative infinity (-inf) in autoregressive decoders so token t can only attend to positions <= t.
+4. Softmax Normalization: Apply softmax row-wise to obtain attention weights summing to 1.
+5. Weighted Sum: Multiply the attention weight matrix by V:
+   Attention(Q, K, V) = softmax((Q K^T) / sqrt(d_k)) V
+
+4. Multi-Head Attention (MHA)
+-----------------------------
+Instead of performing a single attention operation, Multi-Head Attention projects Q, K, and V linearly into h parallel "heads," each with reduced dimension d_k = d_v = d_model / h.
+- Each head independently computes scaled dot-product attention, allowing the model to jointly attend to different types of relationships (e.g., syntactic dependencies, coreference, semantic similarity, or local proximity).
+- Outputs from all h heads are concatenated and passed through a final linear output projection W_O to restore dimension d_model.
+
+Efficiency Variants in Modern LLMs:
+- Multi-Query Attention (MQA): All query heads share a single K and V head, dramatically shrinking the KV cache during autoregressive inference.
+- Grouped-Query Attention (GQA): Query heads are divided into groups, with each group sharing a K and V head—balancing MHA quality and MQA memory efficiency.
+
+5. Transformer Block Architecture
+---------------------------------
+A standard Transformer layer combines attention with position-wise transformations and stabilization mechanisms:
+- Position-Wise Feed-Forward Network (FFN / MLP): Applied independently to each token position. Typically consists of two linear layers with a non-linearity (ReLU, GELU, or gated variants like SwiGLU) that expands the hidden dimension (often to 4 * d_model) and projects back to d_model.
+- Residual (Skip) Connections: Each sub-layer (Attention and FFN) is wrapped in a residual connection (x + Sublayer(x)) to preserve gradient flow across deep stacks.
+- Layer Normalization: Stabilizes activations across feature dimensions.
+  * Post-LN: LayerNorm applied after the residual addition (original paper).
+  * Pre-LN: LayerNorm (or RMSNorm) applied before each sub-layer; standard in modern large Transformers because it stabilizes training without requiring delicate warmup schedules.
+
+6. Encoder, Decoder, and Architectural Families
+-----------------------------------------------
+- Encoder-Only (e.g., BERT, RoBERTa): Uses bidirectional self-attention where every token attends to both left and right context. Ideal for classification, named entity recognition, semantic search, and embeddings.
+- Decoder-Only (e.g., GPT, Llama, Claude, Gemini): Uses causal (masked) self-attention for autoregressive next-token prediction. Dominant architecture for generative AI, reasoning, coding, and general-purpose language models.
+- Encoder-Decoder (e.g., original Transformer, T5, BART): The encoder processes the input sequence bidirectionally; the decoder generates output autoregressively using both causal self-attention and cross-attention (where Queries come from the decoder and Keys/Values come from the encoder's output).
+
+7. Computational Complexity and Scaling Considerations
+------------------------------------------------------
+- Quadratic Complexity: Standard self-attention computes pairwise interactions across sequence length N, resulting in O(N^2 * d) time and O(N^2) memory complexity.
+- System-Level Optimizations:
+  * FlashAttention: IO-aware exact attention algorithm that tiles Q, K, and V in fast on-chip SRAM, avoiding materializing the full N x N attention matrix in high-bandwidth GPU memory.
+  * KV Caching: Stores previously computed Keys and Values during autoregressive generation so each new token only computes Q, K, and V for the current step rather than recomputing the entire prefix.
+  * Mixture of Experts (MoE): Replaces dense FFN layers with multiple sparse expert FFNs and a learned router, scaling total parameter count while activating only a small subset of parameters per token.
+
+8. Summary of Key Takeaways
+---------------------------
+1. Self-attention dynamically weights token-to-token relationships in parallel across the entire context window.
+2. Multi-head attention captures diverse linguistic and structural patterns simultaneously.
+3. Positional encodings inject sequence order into an otherwise order-agnostic operation.
+4. Pre-LayerNorm/RMSNorm, residual connections, SwiGLU FFNs, RoPE, GQA, and FlashAttention form the backbone of modern high-efficiency Transformer implementations.
