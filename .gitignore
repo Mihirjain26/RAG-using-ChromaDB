@@ -44,3 +44,10 @@ desktop.ini
 # Temporary Files
 *.tmp
 *.bak
+
+# Python Type Checking / Linting
+.mypy_cache/
+.ruff_cache/
+
+# Local environment configuration
+.python-version

@@ -1,28 +1,60 @@
+import hashlib
+
 from langchain_chroma import Chroma
-from  rag_using_chromadb.embeddings import get_embedding_model
+from rag_using_chromadb.embeddings import get_embedding_model
 
-embeddings=get_embedding_model()
 
-persist_directory="./chroma_db"
+PERSIST_DIRECTORY = "./chroma_db"
+COLLECTION_NAME = "rag_collection"
+
+
+def generate_chunk_ids(chunks):
+
+    ids = []
+
+    for chunk in chunks:
+
+        source = chunk.metadata.get("source", "")
+        page = chunk.metadata.get("page", "")
+
+        unique_content = (
+            f"{source}_{page}_{chunk.page_content}"
+        )
+
+        chunk_id = hashlib.sha256(
+            unique_content.encode("utf-8")
+        ).hexdigest()
+
+        ids.append(chunk_id)
+
+    return ids
+
 
 def create_vectorstore(chunks):
-    vectorstore=Chroma.from_documents(
+
+    embeddings = get_embedding_model()
+
+    ids = generate_chunk_ids(chunks)
+
+    vectorstore = Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
-        collection_name="rag_collection",
-        persist_directory=persist_directory
+        ids=ids,
+        collection_name=COLLECTION_NAME,
+        persist_directory=PERSIST_DIRECTORY
     )
 
     return vectorstore
+
 
 def load_vectorstore():
 
     embeddings = get_embedding_model()
 
     vectorstore = Chroma(
-        collection_name="rag_collection",
+        collection_name=COLLECTION_NAME,
         embedding_function=embeddings,
-        persist_directory=persist_directory
+        persist_directory=PERSIST_DIRECTORY
     )
 
     return vectorstore
