@@ -1,16 +1,36 @@
 # Traditional RAG Using LangChain, ChromaDB & Gemini
 
-A beginner-friendly implementation of a traditional Retrieval-Augmented Generation (RAG) pipeline using LangChain, ChromaDB, and Google's Gemini API.
+A hands-on implementation of a traditional Retrieval-Augmented Generation (RAG) pipeline using **LangChain, ChromaDB, and Google's Gemini API**.
 
-The objective of this project is to understand how LLMs can retrieve relevant information from external documents and generate context-aware answers.
+This project demonstrates how to build a modular RAG application that ingests PDF and TXT documents, converts them into vector embeddings, retrieves relevant information using semantic similarity search, and generates context-grounded answers using an LLM.
+
+The primary objective is to understand the complete RAG workflow, from document ingestion and vector storage to retrieval and LLM-based answer generation.
+
+---
 
 ## Project Overview
 
-This project implements a traditional RAG architecture that allows users to ask questions about their own documents.
+Large Language Models (LLMs) have limitations when answering questions about private, domain-specific, or external knowledge.
 
-Instead of relying entirely on the LLM's pretrained knowledge, the application retrieves relevant document chunks from a locally stored vector database and provides them as context to the LLM.
+Retrieval-Augmented Generation addresses this by connecting an LLM to an external knowledge source.
+
+This project implements a traditional RAG pipeline where:
+
+1. Documents are loaded from local storage.
+2. Documents are split into smaller chunks.
+3. Chunks are converted into vector embeddings using Gemini.
+4. Embeddings are stored in a persistent local ChromaDB collection.
+5. User queries retrieve relevant document chunks.
+6. Retrieved context is passed to Gemini.
+7. The LLM generates an answer grounded in the retrieved information.
+
+The application also returns source metadata to provide document-level attribution.
+
+---
 
 ## Architecture
+
+### 1. Document Ingestion Pipeline
 
 ```text
              DOCUMENT INGESTION
@@ -28,92 +48,131 @@ Instead of relying entirely on the LLM's pretrained knowledge, the application r
               Gemini Embeddings
                      |
                      v
-                ChromaDB
-             (Local Storage)
+                  ChromaDB
+              (Local Storage)
+```
 
+### 2. Retrieval and Generation Pipeline
 
-             RETRIEVAL PIPELINE
-                     |
-                     v
-                User Query
+```text
+                 USER QUERY
                      |
                      v
               Query Embedding
                      |
                      v
-             Similarity Search
+             ChromaDB Retrieval
                      |
                      v
             Relevant Document Chunks
                      |
                      v
-               Context + Query
+             Context Construction
                      |
                      v
-                Gemini LLM
+               Prompt Template
+                     |
+                     v
+                 Gemini LLM
                      |
                      v
                 Final Answer
+                     |
+                     v
+              Source Attribution
 ```
+
+---
 
 ## Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| Python 3.12+ | Programming language |
-| LangChain | RAG orchestration |
-| ChromaDB | Local vector database |
-| Google Gemini API | LLM and embeddings |
+| Python 3.12+ | Core programming language |
+| LangChain | RAG orchestration and LCEL |
+| ChromaDB | Persistent local vector database |
+| Google Gemini API | LLM generation and embeddings |
 | RecursiveCharacterTextSplitter | Document chunking |
-| PyPDF | PDF processing |
-| uv | Python dependency management |
+| PyPDF | PDF document processing |
+| uv | Dependency and environment management |
+
+---
 
 ## Project Structure
 
 ```text
-rag-using-chromadb/
+RAG using ChromaDB/
+│
+├── Data/
+│   └── raw/
+│       ├── Machine Learning Notes.pdf
+│       └── transformer_architecture_notes.txt
+│
+├── chroma_db/
 │
 ├── src/
 │   └── rag_using_chromadb/
 │       ├── __init__.py
 │       ├── ingestion.py
+│       ├── chunking.py
 │       ├── embeddings.py
 │       ├── vectorstore.py
 │       ├── retriever.py
-│       └── rag_chain.py
+│       ├── llm.py
+│       ├── rag_chain.py
+│       └── pipeline.py
 │
-├── data/
-│   └── raw/
-│
-├── chroma_db/
-│
+├── ingest.py
+├── main.py
 ├── .env.example
 ├── .gitignore
 ├── .python-version
-├── README.md
-├── requirements.txt
 ├── pyproject.toml
-└── uv.lock
+├── uv.lock
+└── README.md
 ```
+
+**Note:** `chroma_db/` is generated locally when documents are indexed. It is excluded from Git.
+
+---
 
 ## Features
 
-Planned implementation:
+### Implemented
 
-- [ ] PDF document ingestion
-- [ ] TXT document ingestion
-- [ ] Document chunking
-- [ ] Gemini embedding generation
-- [ ] Local ChromaDB vector storage
-- [ ] Semantic similarity search
-- [ ] Document retrieval
-- [ ] Context-aware Gemini responses
-- [ ] Source attribution
-- [ ] Retrieval evaluation
+- [x] PDF document ingestion
+- [x] TXT document ingestion
+- [x] Document chunking
+- [x] Gemini embedding generation
+- [x] Persistent local ChromaDB storage
+- [x] Semantic similarity search
+- [x] Relevant document retrieval
+- [x] LangChain LCEL-based RAG chain
+- [x] Gemini-powered answer generation
+- [x] Context-grounded responses
+- [x] Source attribution using document metadata
+- [x] Separate ingestion and query execution workflows
+- [x] Standalone command-line RAG application
 
-## Installation
+### Planned Improvements
 
-### 1. Clone the repository
+- [ ] Retrieval evaluation using Hit Rate@K and MRR
+- [ ] Answer evaluation using faithfulness and relevance
+- [ ] Maximum Marginal Relevance (MMR)
+- [ ] Metadata filtering
+- [ ] Hybrid search
+- [ ] Cross-encoder reranking
+- [ ] Incremental document ingestion and update handling
+- [ ] Query rewriting
+- [ ] Contextual compression
+- [ ] API deployment using FastAPI
+- [ ] Dockerization
+
+---
+
+## Installation and Setup
+
+### 1. Clone the Repository
 
 ```bash
 git clone YOUR_GITHUB_REPOSITORY_URL
@@ -127,15 +186,19 @@ Follow the official installation instructions:
 
 https://docs.astral.sh/uv/
 
-### 3. Install project dependencies
+### 3. Install Dependencies
 
 ```bash
 uv sync
 ```
 
-### 4. Configure Gemini API Key
+This creates the project environment and installs the dependencies defined in `pyproject.toml` and `uv.lock`.
 
-Create a `.env` file in the project root:
+### 4. Configure Environment Variables
+
+Create a `.env` file in the project root.
+
+Add your Gemini API key:
 
 ```env
 GOOGLE_API_KEY=your_gemini_api_key
@@ -145,11 +208,83 @@ Get your API key from Google AI Studio:
 
 https://aistudio.google.com/apikey
 
-### 5. Run the application
+**Important:** Never commit your `.env` file or expose your API key publicly.
+
+### 5. Add Documents
+
+Place your PDF and TXT documents inside:
+
+```text
+Data/raw/
+```
+
+The ingestion pipeline processes documents from this directory.
+
+---
+
+## Running the Application
+
+The project has two independent execution workflows.
+
+### Workflow 1: Document Ingestion
+
+Run the ingestion pipeline:
 
 ```bash
-uv run main.py
+uv run python ingest.py
 ```
+
+This executes the following operations:
+
+1. Loads PDF and TXT documents.
+2. Splits documents into chunks.
+3. Generates Gemini embeddings.
+4. Stores the embeddings and associated metadata in ChromaDB.
+
+The vector database is persisted locally.
+
+**Note:** Run ingestion when initially creating the database or when adding or updating documents. This baseline implementation does not yet provide complete incremental update and deletion handling.
+
+### Workflow 2: Question Answering
+
+Start the RAG application:
+
+```bash
+uv run python main.py
+```
+
+The application loads the existing ChromaDB collection and initializes the RAG chain.
+
+Example:
+
+```text
+Initializing RAG Application...
+
+RAG Application Ready!
+Type 'exit' to stop.
+
+Ask a question: What is machine learning?
+
+Answer:
+Machine learning is a branch of artificial intelligence
+in which systems learn patterns from historical data
+to make predictions or decisions without relying on
+explicitly hard-coded rules for every scenario.
+
+Sources:
+Title: Machine Learning Notes
+Page: 0
+Source: Data/raw/Machine Learning Notes.pdf
+
+============================================================
+Ask a question:
+```
+
+Enter `exit` to stop the application.
+
+**Important:** Starting `main.py` does not re-ingest documents or regenerate embeddings. It loads the existing vector database.
+
+---
 
 ## How Traditional RAG Works
 
@@ -157,36 +292,54 @@ Traditional RAG consists of two major stages.
 
 ### 1. Indexing
 
-Documents are loaded, split into smaller chunks, converted into vector embeddings, and stored in ChromaDB.
+The indexing stage prepares external documents for retrieval.
+
+- **Document Loading:** Extracts text and metadata from PDF and TXT files.
+- **Chunking:** Splits documents into smaller text segments.
+- **Embedding Generation:** Converts text chunks into numerical vector representations using Gemini embedding models.
+- **Vector Storage:** Stores embeddings, document content, and metadata in ChromaDB.
 
 ### 2. Retrieval and Generation
 
-When a user submits a query, the system retrieves relevant chunks from ChromaDB and passes them to Gemini as context.
+The retrieval and generation stage answers user questions.
 
-Gemini generates an answer using the retrieved information.
+- **Query Embedding:** Converts the user query into a vector representation.
+- **Similarity Search:** Retrieves relevant document chunks from ChromaDB.
+- **Context Construction:** Combines retrieved chunks into a context.
+- **Prompt Construction:** Passes the context and user query into a structured prompt.
+- **LLM Generation:** Gemini generates an answer using the provided context.
+- **Source Attribution:** Returns the source documents and metadata associated with the retrieved chunks.
 
-## Future Improvements
-
-- Maximum Marginal Relevance (MMR) retrieval
-- Metadata filtering
-- Hybrid search
-- Cross-encoder reranking
-- RAG evaluation using RAGAS
-- Query rewriting
-- Contextual compression
-- Agentic RAG
+---
 
 ## Learning Objectives
 
-Through this project, I aim to understand:
+Through this project, I aim to develop practical understanding of:
 
-- Document processing and chunking strategies.
+- Document ingestion and parsing strategies.
+- Text chunking and its impact on retrieval.
 - Semantic embeddings and vector representations.
-- Vector database operations.
-- Similarity search and retrieval mechanisms.
+- Vector database operations using ChromaDB.
+- Similarity-based document retrieval.
 - LangChain Expression Language (LCEL).
-- Context-grounded LLM generation.
-- RAG evaluation and optimization.
+- Prompt engineering for context-grounded generation.
+- Connecting external knowledge sources with LLMs.
+- Building modular and maintainable RAG applications.
+- Evaluating and improving retrieval quality.
+
+---
+
+## Future Direction
+
+This project establishes a baseline traditional RAG implementation.
+
+The next development phase will focus on improving retrieval quality and measuring system performance through evaluation.
+
+Planned experiments include comparing similarity search with MMR, implementing reranking, and evaluating retrieval accuracy using a dedicated evaluation dataset.
+
+The objective is to move from a basic working RAG pipeline toward a more reliable and measurable RAG application.
+
+---
 
 ## Author
 
@@ -196,4 +349,4 @@ GitHub: https://github.com/Mihirjain26
 
 ---
 
-*This project is being developed as part of my hands-on learning journey in Generative AI and LLM Engineering.*
+*This project is part of my hands-on learning journey in Generative AI, Retrieval-Augmented Generation, and LLM Engineering.*
