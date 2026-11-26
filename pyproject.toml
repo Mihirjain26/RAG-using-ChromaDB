@@ -1,0 +1,27 @@
+[project]
+name = "rag-using-chromadb"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Mihir Jain", email = "mihirjain9414@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "langchain",
+    "langchain-core",
+    "langchain-community",
+    "langchain-text-splitters",
+    "langchain-chroma",
+    "langchain-google-genai",
+    "chromadb",
+    "pypdf",
+    "python-dotenv",
+]
+
+[project.scripts]
+rag-using-chromadb = "rag_using_chromadb:main"
+
+[build-system]
+requires = ["uv_build>=0.12.12,<0.13.0"]
+build-backend = "uv_build"
