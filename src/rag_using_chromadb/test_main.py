@@ -12,8 +12,8 @@ print("Total Documents:", len(documents))
 
 chunks = split_doc(
     documents,
-    chunk_size=1000,
-    chunk_overlap=200
+    chunk_size=800,
+    chunk_overlap=150
 )
 
 print("Total Chunks:", len(chunks))
