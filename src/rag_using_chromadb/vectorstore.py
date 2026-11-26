@@ -14,3 +14,15 @@ def create_vectorstore(chunks):
     )
 
     return vectorstore
+
+def load_vectorstore():
+
+    embeddings = get_embedding_model()
+
+    vectorstore = Chroma(
+        collection_name="rag_collection",
+        embedding_function=embeddings,
+        persist_directory=persist_directory
+    )
+
+    return vectorstore
