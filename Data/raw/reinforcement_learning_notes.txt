@@ -1,0 +1,100 @@
+REINFORCEMENT LEARNING NOTES
+============================
+
+1. Core Concepts and Problem Formulation
+----------------------------------------
+Reinforcement Learning (RL) is a machine learning paradigm in which an agent learns to make sequential decisions by interacting with an environment to maximize cumulative long-term reward. Unlike supervised learning, the agent is not given explicit ground-truth labels; instead, it discovers effective behavior through trial, error, and delayed feedback.
+
+Key Components:
+- Agent: The learner and decision-maker.
+- Environment: Everything outside the agent that responds to actions and emits new states and rewards.
+- State (S_t): A representation of the environment's current situation at time step t.
+- Action (A_t): A choice made by the agent from the action space (discrete or continuous).
+- Reward (R_t): A scalar feedback signal indicating immediate desirability of an action/transition.
+- Policy (pi): The agent's strategy mapping states to actions—either deterministic a = pi(s) or stochastic pi(a | s) = P(A_t = a | S_t = s).
+- Episode and Horizon: A trajectory from an initial state to a terminal state (episodic tasks) or an ongoing sequence without termination (continuing tasks).
+
+2. Markov Decision Processes (MDPs)
+-----------------------------------
+Most RL problems are formalized as a Markov Decision Process defined by the tuple (S, A, P, R, gamma):
+- Markov Property: The future depends only on the current state and action, not on the full prior history:
+  P(S_{t+1} | S_t, A_t, ..., S_0, A_0) = P(S_{t+1} | S_t, A_t).
+- Transition Dynamics P(s' | s, a): Probability of transitioning to state s' after taking action a in state s.
+- Reward Function R(s, a, s'): Expected immediate reward for a transition.
+- Discount Factor (gamma in [0, 1)): Weighs future rewards relative to immediate rewards. Higher gamma values encourage long-term planning; lower gamma values prioritize immediate gains.
+- Return (G_t): Total discounted cumulative reward from time step t onward:
+  G_t = R_{t+1} + gamma * R_{t+2} + gamma^2 * R_{t+3} + ...
+
+3. Value Functions and Bellman Equations
+----------------------------------------
+Value functions estimate how good it is to be in a state or take a specific action under a policy pi:
+- State-Value Function V^pi(s): Expected return starting from state s and following policy pi thereafter:
+  V^pi(s) = E_pi[G_t | S_t = s].
+- Action-Value Function Q^pi(s, a): Expected return starting from state s, taking action a, and following policy pi thereafter:
+  Q^pi(s, a) = E_pi[G_t | S_t = s, A_t = a].
+- Advantage Function A^pi(s, a): Measures how much better taking action a is compared to the average action under policy pi:
+  A^pi(s, a) = Q^pi(s, a) - V^pi(s).
+
+Bellman Equations decompose value functions recursively into immediate reward plus discounted next-state value:
+- Bellman Expectation Equation:
+  V^pi(s) = sum_a pi(a | s) sum_{s', r} P(s', r | s, a) [r + gamma * V^pi(s')].
+- Bellman Optimality Equation:
+  Q*(s, a) = sum_{s', r} P(s', r | s, a) [r + gamma * max_{a'} Q*(s', a')].
+
+4. Exploration vs. Exploitation Tradeoff
+---------------------------------------
+An RL agent must balance two competing objectives:
+- Exploitation: Choosing the action currently believed to yield the highest reward based on existing knowledge.
+- Exploration: Trying unfamiliar actions to discover potentially higher-reward strategies and improve environment estimates.
+
+Common Exploration Strategies:
+- Epsilon-Greedy: Selects a random action with probability epsilon and the greedy action argmax_a Q(s, a) with probability 1 - epsilon (often decaying epsilon over time).
+- Upper Confidence Bound (UCB): Selects actions maximizing estimated value plus an uncertainty bonus inversely proportional to visit counts.
+- Entropy Regularization / Boltzmann (Softmax) Exploration: Samples actions proportionally to exponentiated Q-values or adds policy entropy to the objective to prevent premature determinism.
+
+5. Taxonomy of RL Algorithms
+----------------------------
+A. Model-Free vs. Model-Based RL:
+- Model-Free: Learns value functions or policies directly from sampled experience without learning environment transition dynamics.
+- Model-Based: Learns or uses a predictive model of environment transitions P(s' | s, a) and rewards to plan ahead or generate synthetic rollouts (e.g., Dyna-Q, MuZero, Dreamer).
+
+B. On-Policy vs. Off-Policy Learning:
+- On-Policy: Evaluates and improves the same policy currently collecting data (e.g., SARSA, PPO). Safer and stable, though less sample-efficient because old experience cannot be reused directly.
+- Off-Policy: Learns an optimal target policy using trajectories collected by a different behavior policy (e.g., Q-Learning, DQN, SAC), enabling experience replay buffers.
+
+6. Key Value-Based Methods
+--------------------------
+- Monte Carlo (MC) Methods: Estimate value functions from complete episode returns without bootstrapping; unbiased but high variance.
+- Temporal-Difference (TD) Learning: Updates value estimates step-by-step using bootstrapped estimates of successor states:
+  V(S_t) <- V(S_t) + alpha * [R_{t+1} + gamma * V(S_{t+1}) - V(S_t)],
+  where the bracketed term is the TD error (delta_t).
+- Q-Learning: Off-policy TD control algorithm updating action values toward the maximum next-state Q-value:
+  Q(S_t, A_t) <- Q(S_t, A_t) + alpha * [R_{t+1} + gamma * max_{a'} Q(S_{t+1}, a') - Q(S_t, A_t)].
+- Deep Q-Networks (DQN): Approximates Q(s, a) with a deep neural network and stabilizes training using:
+  * Experience Replay: Stores transitions in a buffer and samples random mini-batches to break temporal correlation.
+  * Target Network: Uses a periodically updated copy of Q-network weights to stabilize Bellman targets.
+  * Extensions: Double DQN (reduces overestimation bias), Dueling DQN (separates state value and advantage streams), and Prioritized Experience Replay.
+
+7. Policy Gradient and Actor-Critic Methods
+-------------------------------------------
+Policy-based methods directly parameterize the policy pi_theta(a | s) and optimize parameters via gradient ascent on expected return J(theta). They naturally handle continuous and high-dimensional action spaces and can learn stochastic policies.
+
+- REINFORCE: Monte Carlo policy gradient algorithm updating parameters proportionally to G_t * grad_theta log pi_theta(A_t | S_t). Suffers from high gradient variance.
+- Actor-Critic Architectures: Combine a learned policy (Actor) with a learned value function (Critic) that estimates baselines or TD errors to reduce variance:
+  * A2C / A3C: Advantage Actor-Critic using synchronous or asynchronous workers.
+  * PPO (Proximal Policy Optimization): Constrains policy updates using a clipped surrogate probability ratio objective so new policies do not diverge destructively from the data-collecting policy.
+  * SAC (Soft Actor-Critic): Off-policy continuous-control algorithm maximizing both expected return and policy entropy for robust exploration and sample efficiency.
+  * GRPO (Group Relative Policy Optimization): Evaluates groups of sampled responses per prompt and computes relative advantages without requiring a separate value critic network.
+
+8. Modern Applications and RL for Foundation Models
+---------------------------------------------------
+Beyond robotics, game playing, industrial control, and resource scheduling, RL plays a central role in aligning and reasoning-training large language models:
+- RLHF (Reinforcement Learning from Human Feedback): Trains a reward model on human preference comparisons, then fine-tunes the language model policy using PPO (or preference methods like DPO) with a KL-divergence penalty to prevent reward hacking and preserve base fluency.
+- RLVR (Reinforcement Learning with Verifiable Rewards): Trains reasoning models on domains with deterministic verifiers (math, code execution, formal logic) to incentivize multi-step chain-of-thought verification and self-correction.
+
+9. Summary of Practical Challenges
+----------------------------------
+1. Sample Efficiency: Model-free deep RL often requires millions of environment interactions.
+2. Credit Assignment: Determining which earlier actions were truly responsible for delayed rewards.
+3. Reward Design and Hacking: Poorly specified reward functions can lead agents to exploit loopholes rather than achieve intended goals.
+4. Training Stability: Non-stationary data distributions and bootstrapping require careful hyperparameter tuning, normalization, and clipping.
