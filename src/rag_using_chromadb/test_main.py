@@ -1,35 +1,23 @@
-from rag_using_chromadb.ingestion import load_documents
-from rag_using_chromadb.chunking import split_doc,analyze_chunks
-
-# Step 1: Load documents
-
-documents = load_documents("data/raw")
-
-print("Total Documents:", len(documents))
-
-
-# Step 2: Split documents
-
-chunks = split_doc(
-    documents,
-    chunk_size=800,
-    chunk_overlap=150
+from rag_using_chromadb.chat_history import (
+    get_chat_history,
+    add_message_if_new
 )
 
-print("Total Chunks:", len(chunks))
+history = get_chat_history("user_001")
 
+add_message_if_new(
+    history,
+    "human",
+    "What is deep learning?"
+)
 
-# Step 3: Inspect first chunk
+add_message_if_new(
+    history,
+    "ai",
+    "Deep learning is a subset of machine learning."
+)
 
-print("\nFirst Chunk:")
-print(chunks[0].page_content)
+print("\nExisting Chat History:")
 
-print("\nMetadata:")
-print(chunks[0].metadata)
-
-print("\nChunk Length:")
-print(len(chunks[0].page_content))
-
-# Step 4: Analyze chunks
-print("\nChunk Analysis:")
-analyze_chunks(chunks)
+for message in history.messages:
+    print(f"{message.type}: {message.content}")

@@ -1,41 +1,102 @@
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough
-
-from rag_using_chromadb.llm import get_llm
-from rag_using_chromadb.retriever import retrieve_documents
-
-prompt = ChatPromptTemplate.from_template(
-    """
-    You are an AI assistant that answers questions
-    using the provided context.
-
-    Context:
-    {context}
-
-    Question:
-    {question}
-
-    Instructions:
-    - Answer only using the provided context.
-    - Do not make up information.
-    - If the answer is unavailable in the context,
-      say "I don't know based on the provided context."
-    - Keep the answer clear and concise.
-    """
+from langchain_core.prompts import (
+    ChatPromptTemplate,
+    MessagesPlaceholder
 )
 
-def format_context(documents):
-    context="\n\n".join(
-        doc.page_content
-        for doc in documents
-    )
-    return context
+from langchain_classic.chains import (
+    create_history_aware_retriever,
+    create_retrieval_chain
+)
+
+from langchain_classic.chains.combine_documents import (
+    create_stuff_documents_chain
+)
+
+from langchain_core.output_parsers import StrOutputParser
+
+from rag_using_chromadb.llm import get_llm
+from rag_using_chromadb.chat_history import get_chat_history
+
+
+# --------------------------------------------------
+# 1. QUERY REFORMULATION PROMPT
+# --------------------------------------------------
+
+contextualize_prompt = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            """
+            Given the conversation history and the latest user question,
+            rewrite the latest question into a standalone question.
+
+            Resolve references such as:
+            - it
+            - they
+            - them
+            - this
+            - that
+
+            Preserve the original meaning.
+
+            If the question is already standalone,
+            return it unchanged.
+
+            Do not answer the question.
+
+            Return only the rewritten question.
+            """
+        ),
+
+        MessagesPlaceholder(variable_name="chat_history"),
+
+        ("human", "{input}")
+    ]
+)
+
+
+# --------------------------------------------------
+# 2. ANSWER GENERATION PROMPT
+# --------------------------------------------------
+
+qa_prompt = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            """
+            You are an AI assistant that answers questions
+            using the provided context.
+
+            Context:
+            {context}
+
+            Instructions:
+            - Answer only using the provided context.
+            - Use conversation history to understand follow-up questions.
+            - Do not make up information.
+            - If the answer is unavailable in the context,
+              say "I don't know based on the provided context."
+            - Keep the answer clear and concise.
+            """
+        ),
+
+        MessagesPlaceholder(variable_name="chat_history"),
+
+        ("human", "{input}")
+    ]
+)
+
+
+# --------------------------------------------------
+# 3. FORMAT SOURCES
+# --------------------------------------------------
 
 def extract_sources(documents):
+
     sources = []
 
     for doc in documents:
+
         sources.append({
             "source": doc.metadata.get("source"),
             "page": doc.metadata.get("page"),
@@ -45,7 +106,11 @@ def extract_sources(documents):
     return sources
 
 
-def create_rag_chain(vectorstore):
+# --------------------------------------------------
+# 4. CREATE CONVERSATIONAL RAG CHAIN
+# --------------------------------------------------
+
+def create_rag_chain(vectorstore, session_id):
 
     llm = get_llm()
 
@@ -53,35 +118,26 @@ def create_rag_chain(vectorstore):
         search_kwargs={"k": 3}
     )
 
-    rag_chain = (
-        {
-            "question": RunnablePassthrough(),
-            "documents": retriever
-        }
-        |
-        RunnablePassthrough.assign(
-            context=lambda x: format_context(x["documents"]),
-            sources=lambda x: extract_sources(x["documents"])
-        )
-        |
-        {
-            "answer": prompt | llm | StrOutputParser(),
-            "context": lambda x: x["context"],
-            "sources": lambda x: x["sources"]
-        }
+    # Get persistent conversation history
+    chat_history = get_chat_history(session_id)
+
+    # Create history-aware retriever
+    history_aware_retriever = create_history_aware_retriever(
+        llm,
+        retriever,
+        contextualize_prompt
     )
 
-    return rag_chain
+    # Create document generation chain
+    question_answer_chain = create_stuff_documents_chain(
+        llm,
+        qa_prompt
+    )
 
-def retrieve_and_format(question, retriever):
-    documents = retriever.invoke(question)
+    # Combine retrieval and generation
+    rag_chain = create_retrieval_chain(
+        history_aware_retriever,
+        question_answer_chain
+    )
 
-    print("\n========== RETRIEVED CONTEXT ==========\n")
-
-    for i, doc in enumerate(documents, start=1):
-        print(f"Document {i}:")
-        print(doc.page_content)
-        print("Metadata:", doc.metadata)
-        print("-" * 50)
-
-    return format_context(documents)
+    return rag_chain, chat_history

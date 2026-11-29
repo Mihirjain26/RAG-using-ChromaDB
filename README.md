@@ -1,10 +1,12 @@
-# Traditional RAG Using LangChain, ChromaDB & Gemini
+# Conversational RAG Using LangChain, ChromaDB & Gemini
 
-A hands-on implementation of a traditional Retrieval-Augmented Generation (RAG) pipeline using **LangChain, ChromaDB, and Google's Gemini API**.
+A hands-on implementation of a **Conversational Retrieval-Augmented Generation (RAG)** application using **LangChain, ChromaDB, Google's Gemini API, and SQLite**.
 
-This project demonstrates how to build a modular RAG application that ingests PDF and TXT documents, converts them into vector embeddings, retrieves relevant information using semantic similarity search, and generates context-grounded answers using an LLM.
+This project demonstrates how to build a modular RAG application that ingests PDF and TXT documents, generates vector embeddings, retrieves relevant information using semantic similarity search, and generates context-grounded answers using an LLM.
 
-The primary objective is to understand the complete RAG workflow, from document ingestion and vector storage to retrieval and LLM-based answer generation.
+It extends a traditional RAG pipeline with **persistent conversational memory**, allowing the application to understand follow-up questions using previous interactions.
+
+The primary objective is to understand the complete RAG workflow, from document ingestion and vector storage to context-aware retrieval, conversation history management, and LLM-based answer generation.
 
 ---
 
@@ -14,17 +16,21 @@ Large Language Models (LLMs) have limitations when answering questions about pri
 
 Retrieval-Augmented Generation addresses this by connecting an LLM to an external knowledge source.
 
-This project implements a traditional RAG pipeline where:
+This project implements a conversational RAG pipeline where:
 
 1. Documents are loaded from local storage.
 2. Documents are split into smaller chunks.
 3. Chunks are converted into vector embeddings using Gemini.
 4. Embeddings are stored in a persistent local ChromaDB collection.
-5. User queries retrieve relevant document chunks.
-6. Retrieved context is passed to Gemini.
-7. The LLM generates an answer grounded in the retrieved information.
+5. User queries are processed using the conversation history.
+6. Follow-up questions are contextualized into standalone queries.
+7. Relevant document chunks are retrieved from ChromaDB.
+8. Retrieved context and conversation history are passed to Gemini.
+9. The LLM generates an answer grounded in the retrieved information.
+10. User messages and AI responses are persisted in SQLite.
+11. Source metadata is returned for document-level attribution.
 
-The application also returns source metadata to provide document-level attribution.
+The application maintains conversation history across interactions and supports viewing and clearing that history.
 
 ---
 
@@ -52,34 +58,68 @@ The application also returns source metadata to provide document-level attributi
               (Local Storage)
 ```
 
-### 2. Retrieval and Generation Pipeline
+### 2. Conversational Retrieval and Generation Pipeline
 
 ```text
-                 USER QUERY
-                     |
-                     v
-              Query Embedding
-                     |
-                     v
+                  USER QUERY
+                      |
+                      v
+                Chat History
+                      |
+                      v
+             History-Aware Retriever
+                      |
+                      v
+             Query Contextualization
+                      |
+                      v
+             Standalone Search Query
+                      |
+                      v
              ChromaDB Retrieval
-                     |
-                     v
+                      |
+                      v
             Relevant Document Chunks
-                     |
-                     v
+                      |
+                      v
              Context Construction
-                     |
-                     v
-               Prompt Template
-                     |
-                     v
-                 Gemini LLM
-                     |
-                     v
-                Final Answer
-                     |
-                     v
-              Source Attribution
+                      |
+                      v
+          Conversation-Aware Prompt
+                      |
+                      v
+                  Gemini LLM
+                      |
+                      v
+                 Final Answer
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+       Chat History       Source Metadata
+          (SQLite)         Attribution
+```
+
+### 3. Conversation History Management
+
+```text
+                 USER MESSAGE
+                      |
+                      v
+                RAG Application
+                      |
+                      v
+                Gemini LLM
+                      |
+                      v
+                 AI RESPONSE
+                      |
+                      v
+              SQL Chat History
+                      |
+                      v
+                 SQLite DB
+             (Persistent Storage)
 ```
 
 ---
@@ -94,6 +134,9 @@ The application also returns source metadata to provide document-level attributi
 | Google Gemini API | LLM generation and embeddings |
 | RecursiveCharacterTextSplitter | Document chunking |
 | PyPDF | PDF document processing |
+| SQLite | Persistent conversation history |
+| SQLChatMessageHistory | Chat message storage and retrieval |
+| SQLAlchemy | Database interaction |
 | uv | Dependency and environment management |
 
 ---
@@ -119,6 +162,7 @@ RAG using ChromaDB/
 │       ├── vectorstore.py
 │       ├── retriever.py
 │       ├── llm.py
+│       ├── chat_history.py
 │       ├── rag_chain.py
 │       └── pipeline.py
 │
@@ -132,7 +176,12 @@ RAG using ChromaDB/
 └── README.md
 ```
 
-**Note:** `chroma_db/` is generated locally when documents are indexed. It is excluded from Git.
+**Note:**
+
+- `chroma_db/` is generated locally when documents are indexed.
+- `chat_history.sqlite` is generated locally when conversation history is stored.
+- Both local database files should be excluded from Git.
+- `.env` should also be excluded from Git.
 
 ---
 
@@ -153,6 +202,13 @@ RAG using ChromaDB/
 - [x] Source attribution using document metadata
 - [x] Separate ingestion and query execution workflows
 - [x] Standalone command-line RAG application
+- [x] Persistent conversational history using SQLite
+- [x] Chat history integration with the RAG pipeline
+- [x] History-aware retrieval
+- [x] Follow-up question contextualization
+- [x] Conversation-aware answer generation
+- [x] View existing conversation history
+- [x] Clear conversation history
 
 ### Planned Improvements
 
@@ -163,8 +219,9 @@ RAG using ChromaDB/
 - [ ] Hybrid search
 - [ ] Cross-encoder reranking
 - [ ] Incremental document ingestion and update handling
-- [ ] Query rewriting
 - [ ] Contextual compression
+- [ ] Conversation history windowing and token management
+- [ ] Dynamic session management
 - [ ] API deployment using FastAPI
 - [ ] Dockerization
 
@@ -239,37 +296,45 @@ This executes the following operations:
 1. Loads PDF and TXT documents.
 2. Splits documents into chunks.
 3. Generates Gemini embeddings.
-4. Stores the embeddings and associated metadata in ChromaDB.
+4. Stores embeddings, document content, and metadata in ChromaDB.
 
 The vector database is persisted locally.
 
 **Note:** Run ingestion when initially creating the database or when adding or updating documents. This baseline implementation does not yet provide complete incremental update and deletion handling.
 
-### Workflow 2: Question Answering
+### Workflow 2: Conversational Question Answering
 
-Start the RAG application:
+Start the application:
 
 ```bash
 uv run python main.py
 ```
 
-The application loads the existing ChromaDB collection and initializes the RAG chain.
+The application:
+
+1. Loads the existing ChromaDB collection.
+2. Initializes the Gemini LLM.
+3. Initializes the conversational RAG chain.
+4. Connects to the SQLite chat history database.
+5. Retrieves previous messages for the configured session.
 
 Example:
 
 ```text
-Initializing RAG Application...
+Initializing Conversational RAG Application...
 
-RAG Application Ready!
+Conversational RAG Application Ready!
+
 Type 'exit' to stop.
+Type 'history' to view conversation history.
+Type 'clear' to clear conversation history.
 
 Ask a question: What is machine learning?
 
 Answer:
 Machine learning is a branch of artificial intelligence
-in which systems learn patterns from historical data
-to make predictions or decisions without relying on
-explicitly hard-coded rules for every scenario.
+in which systems learn patterns from data to make
+predictions or decisions.
 
 Sources:
 Title: Machine Learning Notes
@@ -277,18 +342,43 @@ Page: 0
 Source: Data/raw/Machine Learning Notes.pdf
 
 ============================================================
-Ask a question:
+
+Ask a question: What are its major types?
+
+Answer:
+The major types of machine learning include supervised
+learning, unsupervised learning, and reinforcement learning.
+
+Sources:
+Title: Machine Learning Notes
+Page: 0
+Source: Data/raw/Machine Learning Notes.pdf
+
+============================================================
 ```
 
-Enter `exit` to stop the application.
+In the second question, the application uses the conversation history to understand that "its" refers to machine learning.
 
-**Important:** Starting `main.py` does not re-ingest documents or regenerate embeddings. It loads the existing vector database.
+### Available Commands
+
+| Command | Description |
+|---|---|
+| `history` | Displays the existing conversation history |
+| `clear` | Clears the conversation history for the current session |
+| `exit` | Terminates the application |
+
+**Important:**
+
+- Starting `main.py` does not re-ingest documents or regenerate embeddings.
+- Chat history is stored separately from the vector database.
+- Conversation history persists across application restarts for the same session.
+- The current implementation uses a configured session ID. Dynamic multi-user session management is a planned improvement.
 
 ---
 
-## How Traditional RAG Works
+## How Conversational RAG Works
 
-Traditional RAG consists of two major stages.
+The application consists of three major components.
 
 ### 1. Indexing
 
@@ -299,16 +389,47 @@ The indexing stage prepares external documents for retrieval.
 - **Embedding Generation:** Converts text chunks into numerical vector representations using Gemini embedding models.
 - **Vector Storage:** Stores embeddings, document content, and metadata in ChromaDB.
 
-### 2. Retrieval and Generation
+### 2. History-Aware Retrieval
 
-The retrieval and generation stage answers user questions.
+Traditional RAG retrieves documents directly using the latest user query.
 
-- **Query Embedding:** Converts the user query into a vector representation.
-- **Similarity Search:** Retrieves relevant document chunks from ChromaDB.
-- **Context Construction:** Combines retrieved chunks into a context.
-- **Prompt Construction:** Passes the context and user query into a structured prompt.
-- **LLM Generation:** Gemini generates an answer using the provided context.
-- **Source Attribution:** Returns the source documents and metadata associated with the retrieved chunks.
+However, follow-up questions often depend on previous interactions.
+
+For example:
+
+```text
+User: What is machine learning?
+
+Assistant: Machine learning is a branch of AI...
+
+User: What are its major types?
+```
+
+The second question does not explicitly mention machine learning.
+
+To address this, the application uses conversation history to contextualize the latest query.
+
+The history-aware retriever:
+
+1. Receives the latest user question.
+2. Reads the previous conversation messages.
+3. Uses the LLM to rewrite the question into a standalone query when necessary.
+4. Sends the contextualized query to the retriever.
+5. Retrieves relevant document chunks from ChromaDB.
+
+This allows the retrieval system to handle follow-up questions more effectively.
+
+### 3. Context-Aware Generation and Memory
+
+After retrieving relevant documents:
+
+- **Context Construction:** Combines retrieved document chunks into a context.
+- **Prompt Construction:** Passes retrieved context, conversation history, and the latest question into a structured prompt.
+- **LLM Generation:** Gemini generates an answer grounded in the retrieved context.
+- **Source Attribution:** Returns source documents and metadata associated with the retrieved chunks.
+- **Conversation Persistence:** Stores the user message and AI response in SQLite for subsequent interactions.
+
+The application uses `SQLChatMessageHistory` to manage persistent conversation messages.
 
 ---
 
@@ -323,21 +444,32 @@ Through this project, I aim to develop practical understanding of:
 - Similarity-based document retrieval.
 - LangChain Expression Language (LCEL).
 - Prompt engineering for context-grounded generation.
-- Connecting external knowledge sources with LLMs.
+- History-aware retrieval.
+- Query contextualization and rewriting.
+- Conversational RAG architecture.
+- Persistent chat history using SQLite.
+- Integrating conversation history into LLM applications.
 - Building modular and maintainable RAG applications.
-- Evaluating and improving retrieval quality.
 
 ---
 
 ## Future Direction
 
-This project establishes a baseline traditional RAG implementation.
+This project establishes a foundation for building more reliable conversational RAG applications.
 
-The next development phase will focus on improving retrieval quality and measuring system performance through evaluation.
+The next development phase will focus on **retrieval quality, evaluation, and production readiness**.
 
-Planned experiments include comparing similarity search with MMR, implementing reranking, and evaluating retrieval accuracy using a dedicated evaluation dataset.
+Planned experiments include:
 
-The objective is to move from a basic working RAG pipeline toward a more reliable and measurable RAG application.
+- Comparing similarity search with MMR.
+- Implementing hybrid retrieval.
+- Adding cross-encoder reranking.
+- Evaluating retrieval accuracy using a dedicated evaluation dataset.
+- Measuring answer faithfulness and relevance.
+- Improving conversation history management through token-aware history windowing.
+- Deploying the application through FastAPI and Docker.
+
+The objective is to move beyond a basic working RAG pipeline toward a measurable, reliable, and production-oriented RAG application.
 
 ---
 
@@ -349,4 +481,4 @@ GitHub: https://github.com/Mihirjain26
 
 ---
 
-*This project is part of my hands-on learning journey in Generative AI, Retrieval-Augmented Generation, and LLM Engineering.*
+*This project is part of my hands-on learning journey in Generative AI, Retrieval-Augmented Generation, Conversational AI, and LLM Engineering.*

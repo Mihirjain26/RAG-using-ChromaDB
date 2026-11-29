@@ -17,6 +17,7 @@ dependencies = [
     "chromadb",
     "pypdf",
     "python-dotenv",
+    "sqlalchemy[asyncio]>=2.1.9",
 ]
 
 [project.scripts]
